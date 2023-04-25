@@ -3,14 +3,14 @@ import { ScannerService } from "@quickts/nestjs-scanner";
 import { MSSQL_POOL_OPTIONS, MSSQL_POOL_METADATA } from "./mssql.constants";
 import {ConnectionPool, config, Promise, IProcedureResult} from "mssql";
 import sql = require('mssql');
-import {MssqlRequestInput, MssqlRequestOutput} from "./mssql.interface";
+import {MssqlConfig, MssqlRequestInput, MssqlRequestOutput} from "./mssql.interface";
 
 @Injectable()
 export class MssqlService implements OnModuleInit, OnModuleDestroy {
     private readonly logger = new Logger("MssqlService");
     private pool: ConnectionPool = null;
     constructor(
-        @Inject(MSSQL_POOL_OPTIONS) private readonly options: config, //
+        @Inject(MSSQL_POOL_OPTIONS) private readonly options: MssqlConfig, //
         private readonly scannerService: ScannerService
     ) {}
 
@@ -46,6 +46,11 @@ export class MssqlService implements OnModuleInit, OnModuleDestroy {
     async execSP(spName: string, inputs?: MssqlRequestInput[], outputs?: MssqlRequestOutput[]): Promise<IProcedureResult<any>> {
         this.logger.debug(' execSP: DTO: ' + JSON.stringify({ spName, inputs: inputs, outputs: outputs }))
         const request = new sql.Request(this.pool);
+        if (this.options.debug) {
+            request.on('info', info => {
+                this.logger.debug(' execSP: sql log: ' + JSON.stringify({ info: info }));
+            })
+        }
 
         if (inputs && inputs.length > 0) {
             inputs.forEach((input) => {
@@ -68,12 +73,10 @@ export class MssqlService implements OnModuleInit, OnModuleDestroy {
         }
 
         const result = await request.execute(spName);
-        this.logger.debug(' execSP: RESULT: ' + JSON.stringify({ spName: spName, result: result }));
-        // this.logger.log(result.recordsets[0].length); // count of rows contained in first recordset
-        // this.logger.log(result.recordset); // first recordset from result.recordsets
-        // this.logger.log(result.returnValue);
-        // this.logger.log(result.output); // key/value collection of output values
-        // this.logger.log(result.rowsAffected); // array of numbers, each number represents the number of rows affected by executed statemens
+
+        if (this.options.debug) {
+            this.logger.debug(' execSP: RESULT: ' + JSON.stringify({ spName: spName, result: result }));
+        }
         return result;
     }
 }

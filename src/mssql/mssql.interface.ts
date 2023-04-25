@@ -5,14 +5,18 @@ export interface OnMssqlPoolInit {
     onMssqlPoolInit(pool: ConnectionPool): any;
 }
 
+export interface MssqlConfig extends config {
+    debug?: boolean
+}
+
 export interface MssqlOptionFactory {
-    createMssqlConnectOptions(): | Promise<config> | config;
+    createMssqlConnectOptions(): | Promise<MssqlConfig> | MssqlConfig;
 }
 
 export interface MssqlModuleAsyncOptions extends Pick<ModuleMetadata, 'imports'> {
     useExisting?: Type<MssqlOptionFactory>;
     useClass?: Type<MssqlOptionFactory>;
-    useFactory?: (...args: any[]) => Promise<config> | config;
+    useFactory?: (...args: any[]) => Promise<MssqlConfig> | MssqlConfig;
     inject?: any[];
 }
 

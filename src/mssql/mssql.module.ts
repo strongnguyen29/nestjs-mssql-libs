@@ -3,13 +3,13 @@ import { config } from "mssql";
 import { createOptionProvider } from "./mssql.provider";
 import { MssqlService } from "./mssql.service";
 import { ScannerModule } from "@quickts/nestjs-scanner";
-import {MssqlModuleAsyncOptions, MssqlOptionFactory} from "./mssql.interface";
+import {MssqlConfig, MssqlModuleAsyncOptions, MssqlOptionFactory} from "./mssql.interface";
 import {MSSQL_POOL_OPTIONS} from "./mssql.constants";
 
 @Module({})
 export class MssqlModule {
 
-    static register(options: config): DynamicModule {
+    static register(options: MssqlConfig): DynamicModule {
         const optionProvider = createOptionProvider(options);
         return {
             module: MssqlModule,
