@@ -1,6 +1,6 @@
 {
   "name": "@strongnguyen/nestjs-mssql",
-  "version": "1.0.10",
+  "version": "1.1.0",
   "description": "connection module for mssql",
   "main": "dist/index.js",
   "scripts": {
