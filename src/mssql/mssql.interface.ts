@@ -2,7 +2,16 @@ import { config, ISqlType } from "mssql";
 import {ModuleMetadata, Type} from "@nestjs/common";
 
 export interface MssqlConfig extends config {
-    debug?: boolean
+    debug?: boolean;
+    /**
+     * Optional callback returning extra fields to merge into every log payload
+     * (start/info/done/error) of `execSP`. Useful for attaching `traceId`,
+     * `requestId`, `userId`, etc. — typically from AsyncLocalStorage.
+     *
+     * If the callback throws, the error is logged with phase `context_error`
+     * and execSP continues with only the auto-generated `traceId`.
+     */
+    contextProvider?: () => Record<string, unknown>;
 }
 
 export interface MssqlOptionFactory {
