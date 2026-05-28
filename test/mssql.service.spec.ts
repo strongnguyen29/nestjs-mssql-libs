@@ -169,3 +169,36 @@ describe('MssqlService — auto traceId in logs', () => {
     expect(startA.traceId).not.toBe(startB.traceId);
   });
 });
+
+describe('MssqlService — traceId snapshot per execSP', () => {
+  let debugSpy: jest.SpyInstance;
+  beforeEach(() => { debugSpy = jest.spyOn(require('@nestjs/common').Logger.prototype, 'debug').mockImplementation(); });
+  afterEach(() => debugSpy.mockRestore());
+
+  it('start and done logs of the same execSP share the same traceId', async () => {
+    const { service } = await bootService({ debug: true });
+    await service.execSP('dbo.sp_X');
+    const start = captureLog(debugSpy, p => p.phase === 'start' && p.sp === 'dbo.sp_X');
+    const done = captureLog(debugSpy, p => p.phase === 'done' && p.sp === 'dbo.sp_X');
+    expect(start.traceId).toBe(done.traceId);
+  });
+
+  it('done log includes durationMs and summary metrics, never raw recordsets', async () => {
+    const { service, request } = await bootService({ debug: true });
+    (request.execute as jest.Mock).mockResolvedValueOnce({
+      recordsets: [[{ a: 1 }, { a: 2 }]],
+      recordset: [{ a: 1 }, { a: 2 }],
+      output: {},
+      rowsAffected: [2],
+      returnValue: 7,
+    });
+    await service.execSP('dbo.sp_X');
+    const done = captureLog(debugSpy, p => p.phase === 'done');
+    expect(typeof done.durationMs).toBe('number');
+    expect(done.rowsAffected).toEqual([2]);
+    expect(done.returnValue).toBe(7);
+    expect(done.recordsetCount).toBe(1);
+    expect(done.recordsets).toBeUndefined();
+    expect(done.recordset).toBeUndefined();
+  });
+});
