@@ -1,14 +1,14 @@
 import { Injectable, Inject, Logger, OnModuleInit, OnModuleDestroy } from "@nestjs/common";
 import { ScannerService } from "@quickts/nestjs-scanner";
 import { MSSQL_POOL_OPTIONS, MSSQL_POOL_METADATA } from "./mssql.constants";
-import {ConnectionPool, config, Promise, IProcedureResult} from "mssql";
+import { ConnectionPool, IProcedureResult } from "mssql";
 import sql = require('mssql');
 import {MssqlConfig, MssqlRequestInput, MssqlRequestOutput} from "./mssql.interface";
 
 @Injectable()
 export class MssqlService implements OnModuleInit, OnModuleDestroy {
     private readonly logger = new Logger("MssqlService");
-    private pool: ConnectionPool = null;
+    private pool: ConnectionPool | null = null;
     constructor(
         @Inject(MSSQL_POOL_OPTIONS) private readonly options: MssqlConfig, //
         private readonly scannerService: ScannerService
@@ -39,13 +39,16 @@ export class MssqlService implements OnModuleInit, OnModuleDestroy {
         }
     }
 
-    getPool() : ConnectionPool {
+    getPool(): ConnectionPool {
+        if (!this.pool) {
+            throw new Error('MssqlService: pool not initialized. Call this after onModuleInit completes.');
+        }
         return this.pool;
     }
 
     async execSP(spName: string, inputs?: MssqlRequestInput[], outputs?: MssqlRequestOutput[]): Promise<IProcedureResult<any>> {
         this.logger.debug(' execSP: DTO: ' + JSON.stringify({ spName, inputs: inputs, outputs: outputs }))
-        const request = new sql.Request(this.pool);
+        const request = new sql.Request(this.getPool());
         if (this.options.debug) {
             request.on('info', info => {
                 this.logger.debug(' execSP: sql log: ' + JSON.stringify({ info: info }));
