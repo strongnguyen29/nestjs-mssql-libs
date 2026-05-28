@@ -272,3 +272,62 @@ describe('MssqlService — contextProvider integration', () => {
     expect(start.traceId).toMatch(UUID_V4_REGEX);
   });
 });
+
+import { emitMockEvent } from './helpers/mock-mssql';
+
+describe('MssqlService — error and info event logging', () => {
+  let debugSpy: jest.SpyInstance;
+  let errorSpy: jest.SpyInstance;
+  beforeEach(() => {
+    debugSpy = jest.spyOn(require('@nestjs/common').Logger.prototype, 'debug').mockImplementation();
+    errorSpy = jest.spyOn(require('@nestjs/common').Logger.prototype, 'error').mockImplementation();
+  });
+  afterEach(() => { debugSpy.mockRestore(); errorSpy.mockRestore(); });
+
+  it('execSP error logs phase=error with duration and traceId (re-throws)', async () => {
+    const { service, request } = await bootService({ debug: true });
+    (request.execute as jest.Mock).mockRejectedValueOnce(new Error('connection lost'));
+    await expect(service.execSP('dbo.sp_X')).rejects.toThrow('connection lost');
+
+    const errLog = errorSpy.mock.calls.map(c => JSON.parse(String(c[0]))).find(p => p.phase === 'error');
+    expect(errLog).toBeDefined();
+    expect(errLog.sp).toBe('dbo.sp_X');
+    expect(errLog.error).toMatch(/connection lost/);
+    expect(typeof errLog.durationMs).toBe('number');
+    expect(errLog.traceId).toMatch(UUID_V4_REGEX);
+  });
+
+  it('error log fires even when debug=false', async () => {
+    const { service, request } = await bootService({ debug: false });
+    (request.execute as jest.Mock).mockRejectedValueOnce(new Error('boom'));
+    await expect(service.execSP('dbo.sp_X')).rejects.toThrow();
+
+    const errLog = errorSpy.mock.calls.map(c => JSON.parse(String(c[0]))).find(p => p.phase === 'error');
+    expect(errLog).toBeDefined();
+    expect(debugSpy).not.toHaveBeenCalled();
+  });
+
+  it('debug=true subscribes to request info event and logs phase=info on emit', async () => {
+    const { service, request } = await bootService({ debug: true });
+    await service.execSP('dbo.sp_X');
+    expect(request.on).toHaveBeenCalledWith('info', expect.any(Function));
+    emitMockEvent(request, 'info', { message: 'PRINT: hello' });
+    const infoLog = debugSpy.mock.calls.map(c => JSON.parse(String(c[0]))).find(p => p.phase === 'info');
+    expect(infoLog).toBeDefined();
+    expect(infoLog.info).toEqual({ message: 'PRINT: hello' });
+    expect(infoLog.traceId).toMatch(UUID_V4_REGEX);
+  });
+
+  it('debug=false does NOT subscribe to info event', async () => {
+    const { service, request } = await bootService({ debug: false });
+    await service.execSP('dbo.sp_X');
+    const infoSubscription = (request.on as jest.Mock).mock.calls.find(([evt]) => evt === 'info');
+    expect(infoSubscription).toBeUndefined();
+  });
+
+  it('debug=false suppresses start and done logs', async () => {
+    const { service } = await bootService({ debug: false });
+    await service.execSP('dbo.sp_X');
+    expect(debugSpy).not.toHaveBeenCalled();
+  });
+});
