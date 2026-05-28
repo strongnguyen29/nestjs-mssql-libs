@@ -1,9 +1,5 @@
-import {config, ConnectionPool, ISqlType} from "mssql";
+import { config, ISqlType } from "mssql";
 import {ModuleMetadata, Type} from "@nestjs/common";
-
-export interface OnMssqlPoolInit {
-    onMssqlPoolInit(pool: ConnectionPool): any;
-}
 
 export interface MssqlConfig extends config {
     debug?: boolean
