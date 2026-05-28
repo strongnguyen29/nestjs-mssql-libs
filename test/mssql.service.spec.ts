@@ -133,3 +133,39 @@ describe('MssqlService — execSP input/output parameters', () => {
     await expect(service.execSP('dbo.sp_Test')).rejects.toThrow('SQL boom');
   });
 });
+
+const UUID_V4_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const captureLog = (spy: jest.SpyInstance, predicate: (payload: any) => boolean): any => {
+  const call = spy.mock.calls.find(([raw]) => {
+    try { return predicate(JSON.parse(String(raw))); } catch { return false; }
+  });
+  if (!call) throw new Error(`No log entry matched predicate. Calls: ${JSON.stringify(spy.mock.calls)}`);
+  return JSON.parse(String(call[0]));
+};
+
+describe('MssqlService — auto traceId in logs', () => {
+  let debugSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    debugSpy = jest.spyOn(require('@nestjs/common').Logger.prototype, 'debug').mockImplementation();
+  });
+  afterEach(() => debugSpy.mockRestore());
+
+  it('start log contains a UUID v4 traceId when no contextProvider configured', async () => {
+    const { service } = await bootService({ debug: true });
+    await service.execSP('dbo.sp_Test');
+    const startLog = captureLog(debugSpy, p => p.phase === 'start');
+    expect(startLog.traceId).toMatch(UUID_V4_REGEX);
+    expect(startLog.sp).toBe('dbo.sp_Test');
+  });
+
+  it('different execSP calls get different traceIds', async () => {
+    const { service } = await bootService({ debug: true });
+    await service.execSP('dbo.sp_A');
+    await service.execSP('dbo.sp_B');
+    const startA = captureLog(debugSpy, p => p.phase === 'start' && p.sp === 'dbo.sp_A');
+    const startB = captureLog(debugSpy, p => p.phase === 'start' && p.sp === 'dbo.sp_B');
+    expect(startA.traceId).not.toBe(startB.traceId);
+  });
+});
