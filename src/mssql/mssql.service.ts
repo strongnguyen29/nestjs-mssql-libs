@@ -68,7 +68,7 @@ export class MssqlService implements OnModuleInit, OnModuleDestroy {
         const request = new sql.Request(this.pool);
         if (debug) {
             request.on('info', info => {
-                this.logger.debug(JSON.stringify({ ...this.resolveContext(), sp: spName, phase: 'info', info }));
+                this.logger.debug(JSON.stringify({ ...ctx, sp: spName, phase: 'info', info }));
             });
         }
 
