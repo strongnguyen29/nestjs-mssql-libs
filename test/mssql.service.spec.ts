@@ -202,3 +202,73 @@ describe('MssqlService — traceId snapshot per execSP', () => {
     expect(done.recordset).toBeUndefined();
   });
 });
+
+describe('MssqlService — contextProvider integration', () => {
+  let debugSpy: jest.SpyInstance;
+  let errorSpy: jest.SpyInstance;
+  beforeEach(() => {
+    debugSpy = jest.spyOn(require('@nestjs/common').Logger.prototype, 'debug').mockImplementation();
+    errorSpy = jest.spyOn(require('@nestjs/common').Logger.prototype, 'error').mockImplementation();
+  });
+  afterEach(() => { debugSpy.mockRestore(); errorSpy.mockRestore(); });
+
+  it('provider returning {} → log keeps auto traceId', async () => {
+    const { service } = await bootService({ debug: true, contextProvider: () => ({}) });
+    await service.execSP('dbo.sp_X');
+    const start = captureLog(debugSpy, p => p.phase === 'start');
+    expect(start.traceId).toMatch(UUID_V4_REGEX);
+  });
+
+  it('provider returning extra fields → log has auto traceId + extras', async () => {
+    const { service } = await bootService({ debug: true, contextProvider: () => ({ userId: 'u-9', tenantId: 't-1' }) });
+    await service.execSP('dbo.sp_X');
+    const start = captureLog(debugSpy, p => p.phase === 'start');
+    expect(start.traceId).toMatch(UUID_V4_REGEX);
+    expect(start.userId).toBe('u-9');
+    expect(start.tenantId).toBe('t-1');
+  });
+
+  it('provider returning custom traceId → overrides auto-generated UUID', async () => {
+    const { service } = await bootService({ debug: true, contextProvider: () => ({ traceId: 'custom-abc-123' }) });
+    await service.execSP('dbo.sp_X');
+    const start = captureLog(debugSpy, p => p.phase === 'start');
+    expect(start.traceId).toBe('custom-abc-123');
+    expect(start.traceId).not.toMatch(UUID_V4_REGEX);
+  });
+
+  it('provider trying to spoof phase/sp → library wins', async () => {
+    const { service } = await bootService({
+      debug: true,
+      contextProvider: () => ({ sp: 'spoofed', phase: 'spoofed' }),
+    });
+    await service.execSP('dbo.sp_real');
+    const start = captureLog(debugSpy, p => p.phase === 'start');
+    expect(start.sp).toBe('dbo.sp_real');
+    expect(start.phase).toBe('start');
+  });
+
+  it('provider invoked exactly once per execSP', async () => {
+    const provider = jest.fn(() => ({ userId: 'u' }));
+    const { service } = await bootService({ debug: true, contextProvider: provider });
+    await service.execSP('dbo.sp_X');
+    expect(provider).toHaveBeenCalledTimes(1);
+  });
+
+  it('provider throwing → execSP still resolves and logs context_error', async () => {
+    const { service } = await bootService({
+      debug: true,
+      contextProvider: () => { throw new Error('ALS gone'); },
+    });
+    await expect(service.execSP('dbo.sp_X')).resolves.toBeDefined();
+
+    const ctxErr = errorSpy.mock.calls
+      .map(c => JSON.parse(String(c[0])))
+      .find(p => p.phase === 'context_error');
+    expect(ctxErr).toBeDefined();
+    expect(ctxErr.error).toMatch(/ALS gone/);
+    expect(ctxErr.traceId).toMatch(UUID_V4_REGEX);
+
+    const start = captureLog(debugSpy, p => p.phase === 'start');
+    expect(start.traceId).toMatch(UUID_V4_REGEX);
+  });
+});
