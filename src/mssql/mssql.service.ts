@@ -84,7 +84,7 @@ export class MssqlService implements OnModuleInit, OnModuleDestroy {
 
         if (outputs && outputs.length > 0) {
             outputs.forEach(output => {
-                if (output.value) {
+                if (output.value !== undefined) {
                     request.output(output.name, output.type, output.value);
                 } else {
                     request.output(output.name, output.type);
